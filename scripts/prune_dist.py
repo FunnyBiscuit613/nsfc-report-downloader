@@ -65,7 +65,7 @@ QT_PLUGIN_DROP_DIRS = [
     'sceneparsers', 'geometryloaders', 'renderers', 'renderplugins',
     'multimedia', 'webview', 'designer', 'sqldrivers', 'virtualkeyboard',
     '3DRenderers', '3DGeometryLoaders', 'position', 'sensors', 'serialport',
-    'canbus', 'generic', 'printsupport', 'imageformats/../..',
+    'canbus', 'generic', 'printsupport',
     'wayland-decoration-client', 'wayland-graphics-integration-client',
     'wayland-shell-integration', 'platforminputcontexts',
     'accessible', 'accessiblebridge', 'bearer', 'egldeviceintegrations',
@@ -73,9 +73,10 @@ QT_PLUGIN_DROP_DIRS = [
     'audio', 'mediaservice', 'playlistformats',
 ]
 
-# imageformats 里用不到的图片格式（只保留 png/jpg/gif/bmp/ico/webp/icns）
-QT_IMAGEFORMAT_KEEP = {'qjpeg', 'qgif', 'qico', 'qwebp', 'qicns', 'qsvg',
-                       'qwindows', 'qwbmp', 'qtiff', 'qtga'}
+# imageformats 里用不到的图片格式。
+# 只保留 qico（窗口/exe 图标）与 qjpeg（报告页面偶有 JPG）；
+# PNG 是 Qt 内置格式，不依赖插件，所以不需要 qpng。
+QT_IMAGEFORMAT_KEEP = {'qjpeg', 'qico', 'qsvg'}
 
 # 顶层用不到的第三方目录（Nuitka 偶尔会带进来）
 TOP_DROP = ['__pycache__', 'app_pyside.build']
@@ -83,6 +84,9 @@ TOP_DROP = ['__pycache__', 'app_pyside.build']
 # onnxruntime 目录下推理用不到的部分
 ORT_DROP = ['transformers', 'quantization', 'tools', 'backend', 'datasets',
             '__pycache__']
+
+# Pillow 里用不到的解码器：报告页面只有 PNG/JPG，AVIF 解码器近 8MB
+PIL_DROP = ['_avif.pyd', '__pycache__']
 
 
 def rm(path):
@@ -119,43 +123,60 @@ def mb(n):
 def prune_qt_libs(dist):
     """删掉用不到的 Qt 运行库与 PySide6 绑定。
 
-    Nuitka 把 DLL 放在 dist 根目录（小写名），PySide6 的 .pyd 绑定放在
-    dist/PySide6/ 下，两边都要扫一遍。shapely 是 pymupdf 的间接依赖，
-    我们只用 pymupdf 的 PDF 读写，不做几何运算，可以一并删掉。
+    命名规则要注意：Qt 的 DLL 叫 `Qt6Core.dll`（带 6），而 PySide6 的绑定
+    叫 `QtCore.pyd`（**不带 6**）。清单统一写带 6 的形式，匹配时再去掉 6
+    找一次，否则 PySide6 那边的 .pyd 一个都删不掉。
     """
     saved, count = 0, 0
     for base in ('', 'PySide6'):
         d = os.path.join(dist, base) if base else dist
         if not os.path.isdir(d):
             continue
-        existing = os.listdir(d)
-        # 建立小写索引，兼容 Windows 大小写不敏感但字符串敏感的情况
-        lower = {x.lower(): x for x in existing}
+        lower = {x.lower(): x for x in os.listdir(d)}
         for name in QT_UNUSED:
-            for ext in ('.dll', '.pyd'):
-                key = (name + ext).lower()
-                real = lower.get(key)
-                if real:
-                    p = os.path.join(d, real)
-                    if os.path.isfile(p):
-                        saved += rm(p)
-                        count += 1
+            # Qt6Xxx -> QtXxx（PySide6 绑定命名）
+            alt = name.replace('Qt6', 'Qt', 1)
+            for stem in (name, alt):
+                for ext in ('.dll', '.pyd'):
+                    real = lower.get((stem + ext).lower())
+                    if real:
+                        p = os.path.join(d, real)
+                        if os.path.isfile(p):
+                            saved += rm(p)
+                            count += 1
+                            lower.pop((stem + ext).lower(), None)
     print(f'  Qt 冗余模块: 删除 {count} 个（{mb(saved)}）')
     return saved
 
 
 def prune_qt_plugins(dist):
+    """裁剪 Qt 插件目录。
+
+    注意插件实际落在 `PySide6/qt-plugins/`（不是 dist 根目录），
+    两个位置都扫一遍，避免漏删。
+    """
     saved, count = 0, 0
-    plug = os.path.join(dist, 'qt-plugins')
-    if os.path.isdir(plug):
+    plugs = [os.path.join(dist, 'qt-plugins'),
+             os.path.join(dist, 'PySide6', 'qt-plugins')]
+    for plug in plugs:
+        if not os.path.isdir(plug):
+            continue
+
+        # 1) 整目录删掉的插件类别
+        #    安全护栏：只删 plug 的**直接子目录**，绝不删 plug 自身或上级
+        plug_real = os.path.realpath(plug)
         for name in QT_PLUGIN_DROP_DIRS:
             name = os.path.basename(name)
+            if not name or name in ('.', '..'):
+                continue
             p = os.path.join(plug, name)
+            if os.path.realpath(os.path.dirname(p)) != plug_real:
+                continue
             if os.path.isdir(p):
                 saved += rm(p)
                 count += 1
 
-        # imageformats 里只保留常用格式
+        # 2) imageformats 里只留必需格式
         img = os.path.join(plug, 'imageformats')
         if os.path.isdir(img):
             for fn in os.listdir(img):
@@ -164,15 +185,34 @@ def prune_qt_plugins(dist):
                     saved += rm(os.path.join(img, fn))
                     count += 1
 
-        # PySide6 的 plugins 目录（部分布局下会重复一份）
-        for sub in os.listdir(plug):
+        # 3) 只保留必需的四类插件目录
+        #    注意遍历前先取快照：删目录会让 listdir 结果失效
+        for sub in list(os.listdir(plug)):
             p = os.path.join(plug, sub)
             if os.path.isdir(p) and sub not in (
                     'platforms', 'styles', 'imageformats', 'iconengines'):
                 saved += rm(p)
                 count += 1
 
+        # 4) 散落在插件根目录下的单个文件（如 ffmpegmediaplugin.dll）也清掉
+        for fn in list(os.listdir(plug)):
+            p = os.path.join(plug, fn)
+            if os.path.isfile(p):
+                saved += rm(p)
+                count += 1
+
     print(f'  Qt 插件: 删除 {count} 项（{mb(saved)}）')
+    return saved
+
+
+def prune_pil(dist):
+    """Pillow 里的多余解码器（AVIF 近 8MB，报告页面只有 PNG/JPG）"""
+    saved = 0
+    d = os.path.join(dist, 'PIL')
+    if os.path.isdir(d):
+        for name in PIL_DROP:
+            saved += rm(os.path.join(d, name))
+    print(f'  Pillow 冗余: {mb(saved)}')
     return saved
 
 
@@ -212,6 +252,7 @@ def main():
     print('瘦身：')
     prune_qt_libs(dist)
     prune_qt_plugins(dist)
+    prune_pil(dist)
     prune_ort(dist)
     prune_misc(dist)
     after = dir_size(dist)

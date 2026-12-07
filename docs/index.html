@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NSFC 结题报告下载器 — 国家自然科学基金结题报告全文抓取工具</title>
+<meta name="description" content="把国家自然科学基金（NSFC）结题报告全文整份抓取并合成可搜索 PDF 的桌面工具。Fluent Design 界面，支持 OCR 文字层。仅供个人学习研究。">
+<meta property="og:title" content="NSFC 结题报告下载器">
+<meta property="og:description" content="一键抓取国自然结题报告全文，合成可搜索 PDF。">
+<meta property="og:type" content="website">
+<link rel="icon" href="icon.png">
+<style>
+/* ---------- Fluent Design Tokens ---------- */
+:root {
+  --primary: #18a058;
+  --primary-hover: #36ad6a;
+  --primary-soft: #e8f5ee;
+  --info: #0078d4;
+  --warning: #9d5d00;
+  --warning-soft: #fff4ce;
+  --error: #c42b1c;
+  --error-soft: #fde7e9;
+
+  --text-1: #1f2225;
+  --text-2: #333639;
+  --text-3: #767c82;
+  --text-4: #a6abb2;
+
+  --bg: #f3f3f3;
+  --bg-card: #ffffff;
+  --bg-subtle: #fafafa;
+  --border: #e0e0e6;
+  --border-soft: #efeff5;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.04);
+  --shadow-2: 0 2px 8px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06);
+  --max-w: 1080px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary-soft: #14342a;
+    --warning-soft: #3a2e12;
+    --error-soft: #3a1a1c;
+    --info: #4aa3e8;
+    --text-1: #f2f2f2;
+    --text-2: #d6d6d6;
+    --text-3: #a0a4a8;
+    --text-4: #767a7e;
+    --bg: #1c1c1c;
+    --bg-card: #262626;
+    --bg-subtle: #202020;
+    --border: #3a3a3a;
+    --border-soft: #2e2e2e;
+    --shadow-1: 0 1px 2px rgba(0,0,0,.3);
+    --shadow-2: 0 4px 16px rgba(0,0,0,.4);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", -apple-system,
+               "Segoe UI", "PingFang SC", sans-serif;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-2);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.wrap { max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+
+/* ---------- 顶栏 ---------- */
+header {
+  position: sticky; top: 0; z-index: 100;
+  background: color-mix(in srgb, var(--bg-card) 85%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--border-soft);
+}
+.nav { display: flex; align-items: center; gap: 12px; height: 60px; }
+.nav img { width: 32px; height: 32px; border-radius: 8px; }
+.nav .brand { font-weight: 600; font-size: 15px; color: var(--text-1); }
+.nav .spacer { flex: 1; }
+.nav .links { display: flex; gap: 4px; align-items: center; }
+.nav .links a {
+  padding: 6px 12px; border-radius: var(--radius-sm);
+  color: var(--text-2); font-size: 14px; transition: background .15s;
+}
+.nav .links a:hover { background: var(--bg-subtle); text-decoration: none; }
+@media (max-width: 640px) { .nav .links a:not(.gh) { display: none; } }
+
+/* ---------- Hero ---------- */
+.hero { padding: 72px 0 56px; text-align: center; }
+.hero .icon {
+  width: 88px; height: 88px; border-radius: 20px;
+  box-shadow: var(--shadow-2); margin-bottom: 24px;
+}
+.hero h1 {
+  font-size: clamp(28px, 5vw, 42px);
+  font-weight: 700; color: var(--text-1);
+  letter-spacing: -.5px; line-height: 1.25; margin-bottom: 16px;
+}
+.hero .lead {
+  font-size: clamp(15px, 2.2vw, 18px);
+  color: var(--text-3); max-width: 640px; margin: 0 auto 32px;
+}
+.hero .tags {
+  display: flex; gap: 8px; justify-content: center;
+  flex-wrap: wrap; margin-bottom: 32px;
+}
+.tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 100px;
+  background: var(--primary-soft); color: var(--primary);
+  font-size: 13px; font-weight: 500;
+}
+.tag.gray { background: var(--bg-subtle); color: var(--text-3); }
+
+/* ---------- 按钮 ---------- */
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 12px 28px; border-radius: var(--radius);
+  font-size: 15px; font-weight: 600; cursor: pointer;
+  border: 1px solid transparent; transition: all .15s;
+  text-decoration: none !important;
+}
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-hover); box-shadow: var(--shadow-2); }
+.btn-ghost {
+  background: var(--bg-card); color: var(--text-2);
+  border-color: var(--border);
+}
+.btn-ghost:hover { border-color: var(--primary); color: var(--primary); }
+.btn small { font-weight: 400; opacity: .8; font-size: 13px; }
+
+/* ---------- 免责横幅 ---------- */
+.notice {
+  display: flex; gap: 14px; align-items: flex-start;
+  padding: 16px 20px; margin: 0 0 56px;
+  background: var(--warning-soft);
+  border: 1px solid color-mix(in srgb, var(--warning) 25%, transparent);
+  border-left: 4px solid var(--warning);
+  border-radius: var(--radius);
+}
+.notice .ico { font-size: 20px; line-height: 1.4; flex-shrink: 0; }
+.notice b { color: var(--warning); }
+.notice p { font-size: 14px; color: var(--text-2); }
+
+/* ---------- 通用 section ---------- */
+section { padding: 56px 0; }
+.sec-head { margin-bottom: 32px; }
+.sec-head h2 {
+  font-size: 26px; font-weight: 700; color: var(--text-1);
+  margin-bottom: 8px; letter-spacing: -.3px;
+}
+.sec-head p { color: var(--text-3); font-size: 15px; }
+
+/* ---------- 卡片网格 ---------- */
+.grid {
+  display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-1);
+  transition: transform .18s, box-shadow .18s;
+}
+.card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.card .emoji {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 10px;
+  background: var(--primary-soft); font-size: 20px; margin-bottom: 14px;
+}
+.card h3 {
+  font-size: 16px; font-weight: 600; color: var(--text-1);
+  margin-bottom: 6px;
+}
+.card p { font-size: 14px; color: var(--text-3); line-height: 1.65; }
+
+/* ---------- 特性列表 ---------- */
+.features { display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
+@media (max-width: 760px) { .features { grid-template-columns: 1fr; } }
+.feat {
+  display: flex; gap: 14px; padding: 20px;
+  background: var(--bg-card); border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+}
+.feat .dot {
+  flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--primary); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700;
+}
+.feat h4 { font-size: 15px; font-weight: 600; color: var(--text-1); margin-bottom: 4px; }
+.feat p { font-size: 13.5px; color: var(--text-3); }
+
+/* ---------- 步骤 ---------- */
+.steps { display: grid; gap: 16px; grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
+.step {
+  position: relative; padding: 24px 24px 24px 24px;
+  background: var(--bg-card); border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+}
+.step .num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--primary); color: #fff;
+  font-size: 13px; font-weight: 700; margin-bottom: 12px;
+}
+.step h4 { font-size: 15px; font-weight: 600; color: var(--text-1); margin-bottom: 4px; }
+.step p { font-size: 13.5px; color: var(--text-3); }
+
+/* ---------- 代码块 ---------- */
+pre {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  padding: 16px 18px; overflow-x: auto;
+  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: 13px; line-height: 1.7; color: var(--text-2);
+}
+code {
+  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: .92em; padding: 2px 6px;
+  background: var(--bg-subtle); border-radius: var(--radius-sm);
+  color: var(--text-1);
+}
+pre code { background: none; padding: 0; }
+
+/* ---------- 尺寸表 ---------- */
+table {
+  width: 100%; border-collapse: collapse;
+  background: var(--bg-card); border-radius: var(--radius-lg);
+  overflow: hidden; box-shadow: var(--shadow-1);
+  font-size: 14px;
+}
+th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border-soft); }
+th { background: var(--bg-subtle); font-weight: 600; color: var(--text-1); font-size: 13px; }
+tr:last-child td { border-bottom: none; }
+td.num { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-1); }
+
+/* ---------- 免责声明 ---------- */
+.legal {
+  background: var(--error-soft);
+  border: 1px solid color-mix(in srgb, var(--error) 25%, transparent);
+  border-left: 4px solid var(--error);
+  border-radius: var(--radius);
+  padding: 28px 32px;
+}
+.legal h3 {
+  color: var(--error); font-size: 18px; font-weight: 700;
+  margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+}
+.legal ol { margin-left: 20px; }
+.legal li { margin-bottom: 12px; font-size: 14px; color: var(--text-2); }
+.legal li strong { color: var(--text-1); }
+.legal .final {
+  margin-top: 18px; padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--error) 20%, transparent);
+  font-weight: 600; color: var(--error); font-size: 14px;
+}
+
+/* ---------- 页脚 ---------- */
+footer {
+  border-top: 1px solid var(--border-soft);
+  padding: 32px 0 48px; margin-top: 32px;
+  text-align: center; color: var(--text-4); font-size: 13px;
+}
+footer a { color: var(--text-3); }
+footer .sep { margin: 0 8px; opacity: .5; }
+
+/* 淡入动画 */
+.reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s, transform .5s; }
+.reveal.on { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <img src="icon.png" alt="图标">
+    <span class="brand">NSFC 结题报告下载器</span>
+    <span class="spacer"></span>
+    <div class="links">
+      <a href="#features">功能</a>
+      <a href="#usage">使用</a>
+      <a href="#build">打包</a>
+      <a href="#legal">声明</a>
+      <a class="gh" href="https://github.com/FunnyBiscuit613/nsfc-report-downloader" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Hero -->
+  <div class="wrap hero">
+    <img class="icon" src="icon.png" alt="NSFC 结题报告下载器图标">
+    <h1>国自然结题报告<br>整份抓取 · 一键成册</h1>
+    <p class="lead">
+      输入项目详情页链接，自动通过图形验证码、逐页抓取报告全文，
+      合成为带可搜索文字层的 PDF。Fluent Design 桌面界面，Windows 开箱即用。
+    </p>
+    <div class="tags">
+      <span class="tag">PySide6 + Fluent</span>
+      <span class="tag">OCR 可搜索 PDF</span>
+      <span class="tag">纯本地运行</span>
+      <span class="tag gray">v1.4.0</span>
+      <span class="tag gray">Win 10 / 11</span>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/FunnyBiscuit613/nsfc-report-downloader/releases/latest">
+        下载安装包 <small>87 MB</small>
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/FunnyBiscuit613/nsfc-report-downloader" target="_blank" rel="noopener">
+        查看源码 ↗
+      </a>
+    </div>
+  </div>
+
+  <!-- 免责横幅 -->
+  <div class="wrap">
+    <div class="notice reveal">
+      <span class="ico">⚠️</span>
+      <p>
+        <b>仅供个人学习与技术研究，严禁用于任何非法用途。</b>
+        报告全文著作权归原作者及国家自然科学基金委员会所有。使用前请自行确认已获合法授权，
+        并遵守数据来源网站的服务条款。<a href="#legal">查看完整免责声明</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- 功能 -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2>核心功能</h2>
+        <p>从验证码识别到 PDF 成册，全流程自动化</p>
+      </div>
+      <div class="grid">
+        <div class="card reveal">
+          <div class="emoji">🧩</div>
+          <h3>滑块验证码自动识别</h3>
+          <p>基于归一化互相关（NCC）的模板匹配，对背景里的干扰缺口不敏感。连续失败会弹窗让人工点选兜底。</p>
+        </div>
+        <div class="card reveal">
+          <div class="emoji">📄</div>
+          <h3>逐页抓取与合成</h3>
+          <p>自动探明全文页数，多线程下载，按 A4 宽度反推 DPI 合成 PDF，并校验页数是否完整。</p>
+        </div>
+        <div class="card reveal">
+          <div class="emoji">🔍</div>
+          <h3>OCR 可搜索文字层</h3>
+          <p>RapidOCR（ONNX Runtime，CPU 即可）识别每页文字，以不可见文字写入 PDF——版式完全不变，但能搜索和复制。</p>
+        </div>
+        <div class="card reveal">
+          <div class="emoji">🧹</div>
+          <h3>自动清理中间图片</h3>
+          <p>PDF 校验通过后删除逐页原图，只保留成品。只在三条件全部满足时才会动手，避免误删。</p>
+        </div>
+        <div class="card reveal">
+          <div class="emoji">🎨</div>
+          <h3>Fluent Design 界面</h3>
+          <p>基于 qfluentwidgets 的 Win11 风格界面：云母材质窗口、圆角卡片、左侧导航、原生开关与按钮。</p>
+        </div>
+        <div class="card reveal">
+          <div class="emoji">📦</div>
+          <h3>精简打包</h3>
+          <p>Nuitka 编译，规避 pymupdf 编译内存溢出，剔除 opencv 视频后端与冗余 Qt 模块。安装包仅 87 MB。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 工作原理 -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2>它做了什么</h2>
+        <p>四个环节，全自动串联</p>
+      </div>
+      <div class="features">
+        <div class="feat reveal">
+          <span class="dot">1</span>
+          <div>
+            <h4>解析项目信息</h4>
+            <p>从链接提取项目 ID，请求接口拿到项目名称与是否有全文。</p>
+          </div>
+        </div>
+        <div class="feat reveal">
+          <span class="dot">2</span>
+          <div>
+            <h4>通过图形验证码</h4>
+            <p>取回背景图与拼图块，用 NCC 找出真实缺口位置，复刻前端 AES 加密提交校验。</p>
+          </div>
+        </div>
+        <div class="feat reveal">
+          <span class="dot">3</span>
+          <div>
+            <h4>逐页下载并统计</h4>
+            <p>验证码是一次性的，每取一页都重新验证；连续两页不存在即判定为末页，最后补抓失败页。</p>
+          </div>
+        </div>
+        <div class="feat reveal">
+          <span class="dot">4</span>
+          <div>
+            <h4>合成 PDF 并清理</h4>
+            <p>按页序合成 PDF，可选叠加 OCR 文字层；校验页数通过后删除中间图片。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 使用 -->
+  <section id="usage">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2>使用方式</h2>
+        <p>三步完成，或直接用命令行</p>
+      </div>
+      <div class="steps">
+        <div class="step reveal">
+          <span class="num">1</span>
+          <h4>粘贴链接</h4>
+          <p>填入报告详情页链接，或 32 位项目 ID。</p>
+        </div>
+        <div class="step reveal">
+          <span class="num">2</span>
+          <h4>选择目录</h4>
+          <p>指定 PDF 保存位置，默认「下载」文件夹。</p>
+        </div>
+        <div class="step reveal">
+          <span class="num">3</span>
+          <h4>开始下载</h4>
+          <p>程序自动过验证码、抓取、合成、清理。</p>
+        </div>
+      </div>
+
+      <div style="margin-top:32px" class="reveal">
+        <p style="color:var(--text-3);font-size:14px;margin-bottom:12px">
+          也可以从源码运行或使用命令行：
+        </p>
+<pre><code># 安装依赖
+pip install Pillow numpy PySide6 PySide6-Fluent-Widgets
+pip install rapidocr-onnxruntime pymupdf   # OCR 与 PDF 功能
+
+# 图形界面
+python 启动.pyw
+
+# 命令行
+python nsfc_downloader.py "https://kd.nsfc.cn/finalDetails?id=xxxx" -o D:\报告
+python nsfc_downloader.py xxxx --ocr          # 生成可搜索 PDF
+python nsfc_downloader.py xxxx --keep-images  # 保留中间图片</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 体积 -->
+  <section id="build">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2>打包与体积</h2>
+        <p>340 MB 的运行目录，压成 87 MB 的安装包</p>
+      </div>
+      <div class="reveal">
+        <table>
+          <thead>
+            <tr><th>项目</th><th>体积</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>运行目录（standalone）</td><td class="num">340 MB</td><td>Nuitka 编译产物，含 OCR 模型与 Qt 运行库</td></tr>
+            <tr><td>安装包（LZMA2 ultra64）</td><td class="num">87 MB</td><td>压到 25.6%，约原来的 1/4</td></tr>
+            <tr><td>安装后占用</td><td class="num">340 MB</td><td>解压安装，无需 Python 环境</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="grid" style="margin-top:20px">
+        <div class="card reveal">
+          <h3>规避 pymupdf 编译溢出</h3>
+          <p>pymupdf 的 mupdf.py 有 2.7 MB，硬编译会生成 140 MB 的单个 C 文件，gcc 必然内存耗尽。改为不参与编译、构建后原样补入预编译二进制。</p>
+        </div>
+        <div class="card reveal">
+          <h3>剔除用不到的依赖</h3>
+          <p>opencv 的 ffmpeg 视频后端 40 MB、Pillow 的 AVIF 解码器 8 MB、onnxruntime 的训练代码、Qt 的 WebEngine/Quick 系列，全部不打包。</p>
+        </div>
+        <div class="card reveal">
+          <h3>保留必需的依赖</h3>
+          <p>cv2 与 shapely 看似无关，实为 RapidOCR 检测后处理所必需；pymupdf 的 .py 文件是运行时必需——这些删了功能就废。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 免责声明 -->
+  <section id="legal">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <h2>免责声明</h2>
+        <p>使用前请务必阅读</p>
+      </div>
+      <div class="legal reveal">
+        <h3>⚠️ 本项目仅供学习交流，严禁用于非法用途</h3>
+        <ol>
+          <li><strong>仅限学习交流。</strong>本项目是 Python 网络请求、图形验证码识别、图像处理与 PDF 合成的技术实践示例，目的是学习上述技术，不是提供一个内容获取工具。</li>
+          <li><strong>禁止商业使用。</strong>不得将本项目或其产物用于任何商业用途、付费服务、二次分发或变现。</li>
+          <li><strong>禁止违法用途。</strong>不得用于侵犯他人知识产权、非法获取或传播他人成果、批量爬取、恶意占用服务器资源、绕过访问控制实施攻击，或其他任何违反《中华人民共和国网络安全法》《数据安全法》《著作权法》及所在地法律法规的行为。</li>
+          <li><strong>尊重数据来源方的权利与条款。</strong>报告全文的著作权归原作者及国家自然科学基金委员会所有。使用前你必须自行确认已获得合法授权，并遵守 kd.nsfc.cn 的服务条款、robots 协议及合理使用约定。请勿高频、批量请求。</li>
+          <li><strong>使用风险自负。</strong>本软件按「现状」提供，不附带任何明示或暗示的担保。因使用本软件产生的一切后果（包括但不限于账号被封、法律责任、数据丢失、服务端限制）由使用者自行承担，作者不承担任何责任。</li>
+          <li><strong>请勿传播获取的内容。</strong>下载所得资料请仅限个人阅读研究，不要上传到任何公开平台或分享给他人。</li>
+        </ol>
+        <p class="final">如果你不同意以上任何一条，请立即停止使用并删除本项目。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>
+      NSFC 结题报告下载器 v1.4.0
+      <span class="sep">·</span>
+      <a href="https://github.com/FunnyBiscuit613/nsfc-report-downloader" target="_blank" rel="noopener">GitHub</a>
+      <span class="sep">·</span>
+      <a href="https://github.com/FunnyBiscuit613/nsfc-report-downloader/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      <span class="sep">·</span>
+      <a href="https://github.com/FunnyBiscuit613/nsfc-report-downloader/issues" target="_blank" rel="noopener">反馈问题</a>
+    </p>
+    <p style="margin-top:8px;font-size:12px">仅供个人学习研究 · 严禁用于非法用途</p>
+  </div>
+</footer>
+
+<script>
+// 滚动淡入
+const io = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+</body>
+</html>

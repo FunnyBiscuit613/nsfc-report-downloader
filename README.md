@@ -280,13 +280,57 @@ python -m nuitka app_pyside.py ^
 build\app_pyside.dist\NSFC-Report-Downloader.exe --selftest
 ```
 
-会逐项检查并写入 exe 同目录的 `selftest.txt`：Python 依赖 → **确认 cv2 未被包含** → UI 模块 → 图标 → Fluent 控件实例化 → OCR 引擎 → OCR 模型文件 → **OCR 实际识别一张图** → PDF 读写。全部 `[OK]` 才算通过。
+会逐项检查并写入 exe 同目录的 `selftest.txt`：Python 依赖 → cv2 内核可用且已剔除 ffmpeg → UI 模块 → 图标 → Fluent 控件实例化 → OCR 引擎 → OCR 模型文件 → **OCR 实际识别一张图** → PDF 读写 → 图片清理。全部 `[OK]` 才算通过。
 
 其它说明：
 
 - **单文件版**：再加 `--onefile --onefile-tempdir-spec="{CACHE_DIR}/NSFC/{VERSION}"`。启动时解压到缓存，首次会慢几秒。
 - **分发**：`--standalone` 的产物是整个 `.dist` 文件夹，必须整体拷贝，不能只拿 exe。
 - **改图标**：直接替换 `assets/nsfc.ico`，或改 `assets/make_icon.py` 后重新生成（`python assets/make_icon.py`）。
+
+## 制作安装包（Inno Setup）
+
+先装 [Inno Setup 6 或 7](https://jrsoftware.org/isdl.php)，然后双击 **`scripts\build_installer.bat`**（需先跑过 `build_nuitka.bat`）。
+
+产物：`output\NSFC-Report-Downloader-Setup-1.4.0.exe`
+
+| 项 | 大小 |
+|---|---|
+| `build\app_pyside.dist`（运行目录） | 340 MB |
+| 安装包 | **87 MB**（压到 25.6%） |
+| 安装后占用 | 340 MB |
+
+体积是怎么压下来的：
+
+| 手段 | 效果 |
+|---|---|
+| `Compression=lzma2/ultra64` | Inno 支持的最高压缩档，DLL/PYD 实测能压到 20~35% |
+| `SolidCompression=yes` | 所有文件压成一个流，小文件收益明显 |
+| `Excludes` 排除 `.pdb`/`__pycache__` | 调试符号与字节码缓存不进包 |
+| 安装包只装一次 Qt 运行库 | 无重复副本 |
+
+**踩过的坑：不要在 `Excludes` 里写 `*.py`。** 我最初为了省体积排除了所有 `.py`，结果安装后 PDF 功能直接失效——pymupdf 的核心逻辑虽然在 `.pyd` 里，但它的 `__init__.py`/`mupdf.py` 是运行时必需的导入入口，排掉就 `module 'pymupdf' has no attribute 'open'`。这类问题只有实际安装后跑 `--selftest` 才会暴露。
+
+安装包特性：
+
+- 默认装到 `{autopf}\NSFC Report Downloader`，**不需要管理员权限**（`PrivilegesRequired=lowest`）
+- 中英双语安装向导，欢迎页直接提示「仅供学习研究」的免责说明
+- 创建开始菜单快捷方式，桌面图标可选（默认不勾）
+- 自带卸载程序，注册到「应用和功能」
+
+## 项目主页
+
+`docs/index.html` 是一个静态落地页，可直接用 GitHub Pages 托管：
+
+```
+docs/
+├── index.html   单文件页面（内置 CSS，无外部依赖）
+└── icon.png     图标
+```
+
+启用方式：仓库 **Settings → Pages → Source** 选 `Deploy from a branch`，分支选 `main`，目录选 `/docs`，保存后访问 `https://<用户名>.github.io/nsfc-report-downloader/`。
+
+页面包含：功能卡片、工作原理四步、使用方式与命令示例、打包体积对比、完整免责声明。跟随系统深色模式，移动端自适应。
 
 ## 注意
 
