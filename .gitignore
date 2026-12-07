@@ -1,0 +1,43 @@
+# ---------- 构建产物 ----------
+build/
+dist/
+*.build/
+*.dist/
+*.onefile-build/
+nuitka-crash-report.xml
+selftest.txt
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+
+# ---------- 运行产物 ----------
+_captcha/
+*.pdf
+*.tmp
+*.log
+
+# ---------- IDE / 编辑器 ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ---------- 旧版 / 备份 ----------
+ui_legacy/
+
+# ---------- 不要提交任何凭据 ----------
+.env
+.env.*
+*.pem
+*.key
+secrets.json
